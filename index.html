@@ -1,0 +1,250 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BOXING LEGENDS 3D</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#080d18;color:white;font-family:Arial}
+#game{position:fixed;inset:0}
+canvas{display:block}
+#hud{position:fixed;top:15px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 15px;pointer-events:none;gap:10px}
+.panel{background:#101b2cdd;border:1px solid #53627a;border-radius:10px;padding:12px;width:30%;max-width:260px}
+.name{font-size:13px;font-weight:bold;margin-bottom:8px}
+.health{height:13px;background:#444;border-radius:10px;overflow:hidden}
+.fill{height:100%;width:100%;background:#e53b3b;transition:width .2s}
+#timer{font-size:27px;text-align:center;font-weight:bold}
+#message{position:fixed;top:43%;width:100%;text-align:center;font-size:30px;font-weight:bold;text-shadow:0 3px 8px black;pointer-events:none}
+#controls{position:fixed;bottom:15px;width:100%;text-align:center;font-size:13px;text-shadow:0 2px 5px black}
+#start{position:fixed;inset:0;background:#050914eF;display:flex;align-items:center;justify-content:center;z-index:5}
+.box{background:#142238;border:1px solid #66758c;border-radius:18px;padding:30px;text-align:center;width:min(90%,420px)}
+h1{color:#f4b52b;font-size:30px}
+button{background:#f4b52b;color:#171717;border:0;border-radius:8px;padding:14px 25px;font-weight:bold;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="panel"><div class="name">PLAYER 1</div><div class="health"><div class="fill" id="hp1"></div></div></div>
+ <div class="panel"><div id="timer">03:00</div><div style="text-align:center;color:#f4b52b">ROUND 1</div></div>
+ <div class="panel"><div class="name">CPU OPPONENT</div><div class="health"><div class="fill" id="hp2"></div></div></div>
+</div>
+<div id="message">BOXING LEGENDS 3D</div>
+<div id="controls">Z/S : avancer/reculer | Q/D : gauche/droite | J : crochet | K : direct</div>
+<div id="start">
+ <div class="box">
+  <h1>BOXING LEGENDS 3D</h1>
+  <p>DEVENEZ UNE LÉGENDE DE LA BOXE !</p>
+  <p>Premier combat — Prototype 3D</p>
+  <button id="play">COMMENCER LE COMBAT</button>
+ </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x101827);
+scene.fog=new THREE.Fog(0x101827,18,40);
+
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,100);
+camera.position.set(0,8,15);
+camera.lookAt(0,1.5,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+document.getElementById('game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x39445a,2));
+const light=new THREE.DirectionalLight(0xffffff,3);
+light.position.set(-5,12,8);
+light.castShadow=true;
+scene.add(light);
+
+function mat(color){return new THREE.MeshStandardMaterial({color,roughness:.7})}
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(100,100),mat(0x171d29));
+floor.rotation.x=-Math.PI/2;
+floor.position.y=-.2;
+floor.receiveShadow=true;
+scene.add(floor);
+
+const ring=new THREE.Group();
+scene.add(ring);
+
+const platform=new THREE.Mesh(new THREE.BoxGeometry(10,.35,10),mat(0x183c78));
+platform.position.y=.05;
+platform.receiveShadow=true;
+ring.add(platform);
+
+const canvas=new THREE.Mesh(new THREE.BoxGeometry(9.7,.08,9.7),mat(0xe5e5e5));
+canvas.position.y=.25;
+ring.add(canvas);
+
+for(const x of [-4.7,4.7]){
+ for(const z of [-4.7,4.7]){
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,4,12),mat(0xffffff));
+  post.position.set(x,2.3,z);
+  ring.add(post);
+ }
+ for(const y of [1.2,2.1,3]){
+  const rope=new THREE.Mesh(new THREE.BoxGeometry(.08,.08,9.4),mat(0xd52e3c));
+  rope.position.set(x,y,0);
+  rope.rotation.y=Math.PI/2;
+  ring.add(rope);
+ }
+}
+for(const z of [-4.7,4.7]){
+ for(const y of [1.2,2.1,3]){
+  const rope=new THREE.Mesh(new THREE.BoxGeometry(9.4,.08,.08),mat(0xe5e5e5));
+  rope.position.set(0,y,z);
+  ring.add(rope);
+ }
+}
+
+function boxer(skin,shorts,glove,x,z){
+ const root=new THREE.Group();
+ scene.add(root);
+ root.position.set(x,.3,z);
+ const body=new THREE.Group();
+ root.add(body);
+ const skinMat=mat(skin),shortMat=mat(shorts),gloveMat=mat(glove);
+
+ function sphere(px,py,pz,sx,sy,sz,m){
+  const o=new THREE.Mesh(new THREE.SphereGeometry(1,20,16),m);
+  o.position.set(px,py,pz);
+  o.scale.set(sx,sy,sz);
+  o.castShadow=true;
+  body.add(o);
+  return o;
+ }
+ function limb(a,b,r1,r2,m){
+  const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b);
+  const d=B.clone().sub(A);
+  const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),14),m);
+  o.position.copy(A).add(B).multiplyScalar(.5);
+  o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+  o.castShadow=true;
+  body.add(o);
+ }
+ sphere(0,2.1,0,.55,.75,.35,skinMat);
+ sphere(0,1.35,0,.53,.35,.35,shortMat);
+ sphere(0,3.1,0,.35,.4,.33,skinMat);
+ sphere(0,3.45,0,.38,.12,.36,mat(0x171717));
+
+ for(const side of [-1,1]){
+  limb([side*.22,1.25,0],[side*.25,.35,0],.16,.1,skinMat);
+  sphere(side*.25,.2,.12,.18,.12,.3,mat(0x111111));
+  const arm=new THREE.Group();
+  arm.position.set(side*.42,2.7,0);
+  body.add(arm);
+  function armLimb(a,b,r1,r2,m){
+   const A=new THREE.Vector3(...a),B=new THREE.Vector3(...b),d=B.clone().sub(A);
+   const o=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),14),m);
+   o.position.copy(A).add(B).multiplyScalar(.5);
+   o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());
+   arm.add(o);
+  }
+  armLimb([0,0,0],[side*.2,-.4,.1],.16,.12,skinMat);
+  armLimb([side*.2,-.4,.1],[side*.1,-.65,.35],.12,.1,skinMat);
+  const fist=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),gloveMat);
+  fist.position.set(side*.1,-.7,.4);
+  arm.add(fist);
+  root.userData.arms=root.userData.arms||[];
+  root.userData.arms.push(arm);
+ }
+ root.userData.health=100;
+ root.userData.cooldown=0;
+ return root;
+}
+
+const player=boxer(0x9a603c,0x173b72,0xe7b52d,-2,1);
+const enemy=boxer(0xb8754c,0x741c2b,0xd52e38,2,-1);
+player.rotation.y=0;
+enemy.rotation.y=Math.PI;
+
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+let running=false,time=180,pHP=100,eHP=100,enemyDelay=1;
+
+document.getElementById('play').onclick=()=>{
+ document.getElementById('start').style.display='none';
+ document.getElementById('message').textContent='';
+ running=true;
+};
+
+function attack(attacker,target,damage){
+ if(attacker.userData.cooldown>0)return;
+ attacker.userData.cooldown=.5;
+ const arm=attacker.userData.arms[Math.floor(Math.random()*2)];
+ arm.rotation.x=-1.2;
+ if(attacker.position.distanceTo(target.position)<2.6){
+  if(target===enemy)eHP=Math.max(0,eHP-damage);
+  else pHP=Math.max(0,pHP-damage);
+  document.getElementById(target===enemy?'hp2':'hp1').style.width=(target===enemy?eHP:pHP)+'%';
+ }
+}
+
+let previous=0;
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-previous)/1000,.04)||0;
+ previous=now;
+
+ if(running){
+  time=Math.max(0,time-dt);
+  document.getElementById('timer').textContent=
+   String(Math.floor(time/60)).padStart(2,'0')+':'+String(Math.floor(time%60)).padStart(2,'0');
+
+  const speed=3*dt;
+  if(keys.z||keys.w)player.position.z-=speed;
+  if(keys.s)player.position.z+=speed;
+  if(keys.q||keys.a)player.position.x-=speed;
+  if(keys.d)player.position.x+=speed;
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-3.4,3.4);
+  player.position.z=THREE.MathUtils.clamp(player.position.z,-3.4,3.4);
+
+  if(keys.j)attack(player,enemy,7);
+  if(keys.k)attack(player,enemy,10);
+
+  const direction=player.position.clone().sub(enemy.position);
+  if(direction.length()>1.7)enemy.position.add(direction.normalize().multiplyScalar(1.2*dt));
+  enemy.lookAt(player.position.x,enemy.position.y,player.position.z);
+
+  enemyDelay-=dt;
+  if(enemyDelay<=0&&enemy.position.distanceTo(player.position)<2.5){
+   attack(enemy,player,5);
+   enemyDelay=1.4;
+  }
+
+  for(const b of [player,enemy]){
+   b.userData.cooldown=Math.max(0,b.userData.cooldown-dt);
+   b.userData.arms.forEach(a=>{
+    a.rotation.x=THREE.MathUtils.damp(a.rotation.x,0,8,dt);
+   });
+   b.children[0].position.y=Math.sin(now*.006)*.025;
+  }
+
+  if(eHP<=0||pHP<=0||time<=0){
+   running=false;
+   document.getElementById('message').textContent=
+    eHP<=0?'VICTOIRE ! CHAMPION !':pHP<=0?'DÉFAITE !':'FIN DU ROUND';
+  }
+ }
+ renderer.render(scene,camera);
+}
+animate(0);
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
